@@ -3,7 +3,7 @@
   "id": "solstice-62m-turbo",
   "name": "Solstice 62M Turbo",
   "size_multiple": 32,
-  "description": "32 x 32 RGBA pixel-art sprites in pixel space; no VAE is required. Use a Turbo or Guidance checkpoint.",
+  "description": "Recommended: Turbo 20-step checkpoint with Solstice Prism 60M. 32 x 32 RGBA pixel-art sprites in pixel space; no VAE is required.",
   "model_url": "https://huggingface.co/ThalisAI/solstice-62m-pixel-art",
   "slots": [
     {
@@ -13,12 +13,12 @@
     {
       "id": "llm",
       "required": true,
-      "label": "T5Gemma 2B encoder or Solstice Prism"
+      "label": "Solstice Prism 60M or 140M (T5Gemma 2B encoder optional)"
     },
     {
       "id": "tokenizer",
       "required": true,
-      "label": "T5Gemma tokenizer.json"
+      "label": "tokenizer.json from the Prism repository"
     }
   ],
   "defaults": {

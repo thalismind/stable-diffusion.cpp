@@ -13,12 +13,12 @@
     {
       "id": "llm",
       "required": true,
-      "label": "T5Gemma 2B encoder or Solstice Prism"
+      "label": "Solstice Prism 60M or 140M (T5Gemma 2B encoder optional)"
     },
     {
       "id": "tokenizer",
       "required": true,
-      "label": "T5Gemma tokenizer.json"
+      "label": "tokenizer.json from the Prism repository"
     }
   ],
   "defaults": {

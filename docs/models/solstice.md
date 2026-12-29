@@ -1,17 +1,21 @@
 # Solstice 62M
 
-Solstice 62M draws 32 × 32 RGBA pixel-art sprites directly in pixel space. It
-uses the T5Gemma 2B encoder, or one of the smaller Solstice Prism encoders
-distilled from it, as the text encoder. No VAE is required.
+Solstice 62M draws 32 × 32 RGBA pixel-art sprites directly in pixel space. No
+VAE is required.
+
+The recommended setup is the **Turbo 20-step** checkpoint with the
+**Solstice Prism 60M** text encoder; Prism 140M is the larger alternative.
+Prism is distilled from the T5Gemma 2B encoder, which remains supported as a
+higher-memory option.
 
 Solstice ships in two kinds of checkpoint:
 
-- **Regular** (`solstice-62m.safetensors`): the base model, sampled with Heun
-  and classifier-free guidance.
 - **Turbo** (`solstice-62m-turbo-*-step.safetensors`) and **Guidance**
   (`solstice-62m-guidance-40-step.safetensors`): guidance-distilled models that
   take the guidance scale as an input and run without a separate CFG pass.
   Turbo 20-step is the recommended speed/quality balance.
+- **Regular** (`solstice-62m.safetensors`): the base model, sampled with Heun
+  and classifier-free guidance.
 
 sd.cpp detects the kind of checkpoint from its weights.
 
@@ -19,24 +23,28 @@ sd.cpp detects the kind of checkpoint from its weights.
 
 | Component | Weights and downloads | CLI option | Requirement |
 | --- | --- | --- | --- |
-| Solstice 62M | [Safetensors](https://huggingface.co/ThalisAI/solstice-62m-pixel-art/tree/main) (Regular, Turbo or Guidance checkpoint) | `--diffusion-model` | Required |
-| T5Gemma 2B encoder | [Safetensors](https://huggingface.co/google/t5gemma-2b-2b-ul2/tree/main) (encoder weights; see [Text encoder files](#text-encoder-files)) | `--llm` | Use one text encoder |
-| Solstice Prism 60M or 140M | [Prism 60M](https://huggingface.co/ThalisAI/solstice-prism-60m-t5gemma2b/tree/main) · [Prism 140M](https://huggingface.co/ThalisAI/solstice-prism-140m-t5gemma2b/tree/main) (`model.safetensors`) | `--llm` | Use one text encoder |
-| T5Gemma tokenizer.json | [Download](https://huggingface.co/google/t5gemma-2b-2b-ul2/tree/main) (also included in each Prism repository) | `--tokenizer` | Required |
+| Solstice 62M | [Safetensors](https://huggingface.co/ThalisAI/solstice-62m-pixel-art/tree/main) (Turbo 20-step recommended; Regular, other Turbo and Guidance checkpoints also work) | `--diffusion-model` | Required |
+| Solstice Prism 60M | [Safetensors](https://huggingface.co/ThalisAI/solstice-prism-60m-t5gemma2b/tree/main) (`model.safetensors`) | `--llm` | Default text encoder |
+| Solstice Prism 140M | [Safetensors](https://huggingface.co/ThalisAI/solstice-prism-140m-t5gemma2b/tree/main) (`model.safetensors`) | `--llm` | Optional: larger Prism |
+| T5Gemma 2B encoder | [Safetensors](https://huggingface.co/google/t5gemma-2b-2b-ul2/tree/main) (encoder weights; see [Text encoder files](#text-encoder-files)) | `--llm` | Optional: full teacher encoder, higher memory |
+| tokenizer.json | [Download](https://huggingface.co/ThalisAI/solstice-prism-60m-t5gemma2b/tree/main) (`tokenizer.json` in the Prism 60M repository; the same tokenizer serves every encoder) | `--tokenizer` | Required |
 | Solstice LoRAs | [Collection](https://huggingface.co/ThalisAI) (`<name>.safetensors`) | `--lora-model-dir` + `<lora:name:1>` | Optional |
 
 ### Text encoder files
 
-Solstice requires an external T5Gemma `tokenizer.json`; the tokenizer is not
-embedded in sd.cpp. Save it as `tokenizer_t5gemma.json` and pass it with
-`--tokenizer`. See [JSON tokenizers](../guides/tokenizers.md) for CLI and C API
-usage.
+Download `model.safetensors` and `tokenizer.json` from the Prism 60M
+repository; that is all Solstice needs for text. The examples save them as
+`solstice-prism-60m.safetensors` and `tokenizer_t5gemma.json`. The tokenizer is
+not embedded in sd.cpp; pass it with `--tokenizer`. See
+[JSON tokenizers](../guides/tokenizers.md) for CLI and C API usage.
 
-The Prism encoders load as published. They are much smaller and faster than
-T5Gemma 2B and closely match its output.
+The Prism encoders load as published and closely match the T5Gemma 2B encoder.
+Prism 140M follows it more closely than Prism 60M, at a bit over twice the size.
 
-The T5Gemma 2B checkpoint also contains a decoder that Solstice does not use.
-Save the encoder weights to one file with the Python `safetensors` package:
+To use the full T5Gemma 2B encoder instead, pass its encoder weights to `--llm`
+with the same tokenizer. The T5Gemma 2B checkpoint also contains a decoder that
+Solstice does not use. Save the encoder weights to one file with the Python
+`safetensors` package:
 
 ```python
 import glob
@@ -64,8 +72,8 @@ Use the files and compatibility requirements in [Model files](#model-files).
 
 | Recipe | Component slots |
 | --- | --- |
-| Solstice 62M (`solstice-62m`) | `diffusion_model`, `llm`, `tokenizer` |
-| Solstice 62M Turbo (`solstice-62m-turbo`) | `diffusion_model`, `llm`, `tokenizer` |
+| Solstice 62M Turbo (`solstice-62m-turbo`), recommended | `diffusion_model`, `llm`, `tokenizer` |
+| Solstice 62M (`solstice-62m`), Regular checkpoint | `diffusion_model`, `llm`, `tokenizer` |
 
 Slot IDs correspond to CLI component options: `diffusion_model` uses
 `--diffusion-model`, `llm` uses `--llm`, and `tokenizer` uses `--tokenizer`.
@@ -74,7 +82,7 @@ Slot IDs correspond to CLI component options: `diffusion_model` uses
 
 | Example | Description |
 | --- | --- |
-| [Turbo text to image](../../dgl-templates/solstice/solstice-62m-txt2img.dgl) | Turbo 20-step generation. |
+| [Turbo text to image](../../dgl-templates/solstice/solstice-62m-txt2img.dgl) | Turbo 20-step generation with Prism 60M (recommended). |
 | [Regular text to image](../../dgl-templates/solstice/solstice-62m-regular-txt2img.dgl) | Regular model with Heun and interval guidance. |
 
 #### Run a script
@@ -94,7 +102,9 @@ the repository root. Paths inside the script resolve from the working directory.
 ./build/bin/sd-cli -M dgl --script dgl-templates/solstice/solstice-62m-txt2img.dgl
 ```
 
-Choose another script from the table to run a different task. Add `--check`
+Both scripts use Prism 60M; set `text_path` to a Prism 140M or T5Gemma 2B
+encoder file to switch encoders. Choose another script from the table to run a
+different task. Add `--check`
 to validate syntax and types without loading weights. See the
 [shared run instructions](../dgl/README.md#run-an-example) for build paths
 and the server's file-access rules.
@@ -127,14 +137,20 @@ they can be left out.
   --rng cpu
 ```
 
-<img width="512" alt="Solstice 62M example sprites" src="../../assets/solstice/example.png" />
+For Prism 140M, pass its `model.safetensors` to `--llm` instead. For the
+T5Gemma 2B encoder, pass the encoder file from
+[Text encoder files](#text-encoder-files). For the Regular checkpoint, pass
+`solstice-62m.safetensors` to `--diffusion-model`; Heun, 30 steps and CFG 4
+become the defaults.
+
+<img width="512" alt="Solstice 62M sprites from Turbo 20-step with Prism 60M" src="../../assets/solstice/example.png" />
 
 ## Options
 
 | Checkpoint | Default sampler | Default steps | Guidance |
 | --- | --- | --- | --- |
-| Regular | `heun` | 30 | `--cfg-scale 4`; applied only while sigma ≤ 0.75 |
 | Turbo / Guidance | `euler` | 20 | `--guidance 4` (model input); `--cfg-scale 1` |
+| Regular | `heun` | 30 | `--cfg-scale 4`; applied only while sigma ≤ 0.75 |
 
 - Pass `--steps` to match a Turbo checkpoint's step count, for example
   `--steps 4` for `solstice-62m-turbo-4-step.safetensors`.

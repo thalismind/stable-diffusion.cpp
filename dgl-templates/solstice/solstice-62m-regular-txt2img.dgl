@@ -4,8 +4,8 @@
 var {
     # @input {"type":"model","label":"Diffusion model","category":"diffusion_models"}
     model_path = "models/diffusion_models/solstice-62m.safetensors"
-    # @input {"type":"model","label":"Text encoder","category":"text_encoders"}
-    text_path = "models/text_encoders/t5gemma-2b-encoder-bf16.safetensors"
+    # @input {"type":"model","label":"Text encoder (Solstice Prism 60M or 140M; T5Gemma 2B encoder optional)","category":"text_encoders"}
+    text_path = "models/text_encoders/solstice-prism-60m.safetensors"
     # @input {"type":"model","label":"Tokenizer","category":"tokenizers"}
     tokenizer_path = "models/tokenizers/tokenizer_t5gemma.json"
 

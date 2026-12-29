@@ -25,7 +25,7 @@ vocabulary is not loaded in this case.
 | --- | --- | --- |
 | PiD / PiD 1.5 | Gemma 2 matching the text encoder checkpoint | `--tokenizer tokenizer_gemma2.json` |
 | Lens / Lens Turbo | GPT-OSS matching the text encoder checkpoint | `--tokenizer tokenizer_gpt_oss.json` |
-| Solstice | T5Gemma (shared by the T5Gemma 2B encoder and Solstice Prism) | `--tokenizer tokenizer_t5gemma.json` |
+| Solstice | T5Gemma, from the Solstice Prism repository (shared by Prism and the T5Gemma 2B encoder) | `--tokenizer tokenizer_t5gemma.json` |
 
 The Gemma 3/4 tokenizer used by LTX-2 remains embedded.
 

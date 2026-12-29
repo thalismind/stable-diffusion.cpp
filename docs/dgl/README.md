@@ -83,7 +83,7 @@ and [NumPy and safetensors files](../dgl.md#tensor-files).
 | [Stable Diffusion 3](../models/sd3.md) | [SD 3.5 Large text to image](../../dgl-templates/sd3/sd3-5-large-txt2img.dgl) |
 | [SeFi-Image](../models/sefi_image.md) | [1B Turbo](../../dgl-templates/sefi_image/sefi-1b-turbo-txt2img.dgl) · [1B Base](../../dgl-templates/sefi_image/sefi-1b-base-txt2img.dgl) · [5B Turbo](../../dgl-templates/sefi_image/sefi-5b-turbo-txt2img.dgl) (`--max-vram 8`) · [5B RL](../../dgl-templates/sefi_image/sefi-image-5b-rl.dgl) |
 | [SenseNova U1.5](../models/sensenova_u1.md) | [Text to image](../../dgl-templates/sensenova_u1/sensenova-u1-txt2img.dgl) |
-| [Solstice 62M](../models/solstice.md) | [Turbo: text to image](../../dgl-templates/solstice/solstice-62m-txt2img.dgl) · [Regular: text to image](../../dgl-templates/solstice/solstice-62m-regular-txt2img.dgl) |
+| [Solstice 62M](../models/solstice.md) | [Turbo 20 + Prism 60M: text to image](../../dgl-templates/solstice/solstice-62m-txt2img.dgl) · [Regular: text to image](../../dgl-templates/solstice/solstice-62m-regular-txt2img.dgl) |
 | [Z-Image](../models/z_image.md) | [Turbo: text to image](../../dgl-templates/z_image/z-image-turbo-txt2img.dgl) · [Base: text to image](../../dgl-templates/z_image/z-image-base-txt2img.dgl) · [Turbo with ControlNet](../../dgl-templates/z_image/z-image-turbo-controlnet.dgl) |
 | [Z-Image L2P](../models/z_image_l2p.md) | [Text to image](../../dgl-templates/z_image_l2p/z-image-l2p-txt2img.dgl) |
 
