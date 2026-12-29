@@ -240,6 +240,8 @@ namespace sd::api {
             config.image.sample_params.sample_steps = *sampling.default_sample_steps;
         if (sampling.default_txt_cfg && !is_set(snapshot.get(), "sample.guidance.txt_cfg"))
             config.image.sample_params.guidance.txt_cfg = *sampling.default_txt_cfg;
+        if (sampling.default_distilled_guidance && !is_set(snapshot.get(), "sample.guidance.distilled_guidance"))
+            config.image.sample_params.guidance.distilled_guidance = *sampling.default_distilled_guidance;
         const auto seed = resolved_seed(config.image.seed);
         auto result     = std::make_unique<sd_result_t>();
         for (int i = 0; i < config.image.batch_count; ++i) {

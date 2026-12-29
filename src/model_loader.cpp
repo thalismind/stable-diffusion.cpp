@@ -471,6 +471,13 @@ SDVersion ModelLoader::get_sd_version() const {
             return VERSION_SEEDVR2;
     }
 
+    for (const std::string prefix : {"", "model.diffusion_model."}) {
+        if (tensor_storage_map.count(prefix + "stem_conv.weight") &&
+            tensor_storage_map.count(prefix + "bottleneck.0.cross_gate") &&
+            tensor_storage_map.count(prefix + "outer_decoder.0.cross_gate"))
+            return tensor_storage_map.count(prefix + "w_mlp.0.weight") ? VERSION_SOLSTICE_DISTILLED : VERSION_SOLSTICE;
+    }
+
     if (tensor_storage_map.count("model.diffusion_model.perceiver.latent_queries")) {
         return VERSION_FIBO2;
     }

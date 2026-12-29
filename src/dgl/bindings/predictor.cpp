@@ -182,6 +182,7 @@ namespace sd::dgl {
         output.negative    = object<Predictor>(args, "negative");
         output.scale       = float(get_number(args, "scale"));
         output.image_scale = float(get_number(args, "image_scale"));
+        output.sigmas      = sigma_window(args);
         if (args.count("image_only"))
             output.image_only = object<Predictor>(args, "image_only");
         if (args.count("schedule")) {

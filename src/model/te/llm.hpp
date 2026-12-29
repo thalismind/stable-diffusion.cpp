@@ -54,6 +54,7 @@ namespace LLM {
         LLADA2_MOE,
         BAILING_MOE,
         QWEN2,
+        T5GEMMA_ENCODER,
         ARCH_COUNT,
     };
 
@@ -71,6 +72,7 @@ namespace LLM {
         "llada2_moe",
         "bailing_moe",
         "qwen2",
+        "t5gemma_encoder",
     };
 
     enum class MLPActivation {
@@ -147,11 +149,17 @@ namespace LLM {
         int64_t num_experts_per_tok = 0;
         bool qkv_fused              = false;
         bool bidirectional          = false;
-        float partial_rotary        = 1.f;
-        int linear_head_dim         = 128;
-        int linear_key_heads        = 16;
-        int linear_value_heads      = 32;
-        int linear_conv_kernel      = 4;
+        float attn_logit_softcap    = 0.f;
+        // Solstice Prism: a distilled T5Gemma encoder with a pruned embedding table, indexed
+        // through a token-id remap, and a projection head to the teacher's width.
+        int64_t token_remap_size  = 0;
+        int64_t prism_head_hidden = 0;
+        int64_t prism_out_dim     = 0;
+        float partial_rotary      = 1.f;
+        int linear_head_dim       = 128;
+        int linear_key_heads      = 16;
+        int linear_value_heads    = 32;
+        int linear_conv_kernel    = 4;
         std::set<int> linear_attention_layers;
 
         // DeepSeek-V3-style grouped-sigmoid MoE routing (LLaDA2)
@@ -253,7 +261,7 @@ namespace LLM {
                 config.rope_thetas             = {1000000.f, 10000.f};
                 config.rope_scales             = {1.f, 1.f};
                 config.sliding_attention       = {1024, 1024, 1024, 1024, 1024, 0};
-            } else if (arch == LLMArch::GEMMA2_2B) {
+            } else if (arch == LLMArch::GEMMA2_2B || arch == LLMArch::T5GEMMA_ENCODER) {
                 config.head_dim                = 256;
                 config.num_heads               = 8;
                 config.num_kv_heads            = 4;
@@ -268,6 +276,12 @@ namespace LLM {
                 config.intermediate_size       = 9216;
                 config.num_layers              = 26;
                 config.vocab_size              = 256000;
+                if (arch == LLMArch::T5GEMMA_ENCODER) {
+                    // The T5Gemma encoder is Gemma 2 with bidirectional attention. Its reference
+                    // implementation only runs eager attention, which applies the logit soft cap.
+                    config.bidirectional      = true;
+                    config.attn_logit_softcap = 50.f;
+                }
             } else if (arch == LLMArch::LLADA2_MOE || arch == LLMArch::BAILING_MOE) {
                 config.head_dim                = 128;
                 config.num_heads               = 16;
@@ -403,6 +417,27 @@ namespace LLM {
             }
             if ((arch == LLMArch::QWEN3 || arch == LLMArch::QWEN3_VL) && config.num_layers == 28) {
                 config.num_heads = 16;
+            }
+            if (arch == LLMArch::T5GEMMA_ENCODER) {
+                // The 2B encoder uses 256-wide heads; the smaller T5Gemma encoders Prism is
+                // distilled into use 64-wide heads.
+                constexpr int t5gemma_small_head_dim = 64;
+                if (config.hidden_size != 2304)
+                    config.head_dim = t5gemma_small_head_dim;
+                auto find = [&](const std::string& suffix) {
+                    auto it = tensor_storage_map.find(prefix + suffix);
+                    return it == tensor_storage_map.end() ? nullptr : &it->second;
+                };
+                if (auto q = find(".model.layers.0.self_attn.q_proj.weight"))
+                    config.num_heads = static_cast<int>(q->ne[1] / config.head_dim);
+                if (auto k = find(".model.layers.0.self_attn.k_proj.weight"))
+                    config.num_kv_heads = static_cast<int>(k->ne[1] / config.head_dim);
+                if (auto remap = find(".model.remap"))
+                    config.token_remap_size = remap->ne[0];
+                if (auto up = find(".head.up.weight"))
+                    config.prism_head_hidden = up->ne[1];
+                if (auto lin = find(".head.lin.weight"))
+                    config.prism_out_dim = lin->ne[1];
             }
             if (arch == LLMArch::QWEN3_5) {
                 config.qwen35_gguf  = tensor_storage_map.count(prefix + ".model.layers.0.linear_attn.A") > 0;
@@ -1558,6 +1593,7 @@ namespace LLM {
         bool unscaled_attention;
         bool qkv_fused;
         float rms_norm_eps;
+        float attn_logit_softcap;
         int rope_pairs;
 
         void init_params(ggml_context* ctx,
@@ -1584,6 +1620,7 @@ namespace LLM {
               unscaled_attention(config.unscaled_attention),
               qkv_fused(config.qkv_fused),
               rms_norm_eps(config.rms_norm_eps),
+              attn_logit_softcap(config.attn_logit_softcap),
               rope_pairs(0) {
             if (qkv_fused) {
                 // The checkpoint ships q, k and v as one tensor and the loader cannot split a
@@ -1791,7 +1828,7 @@ namespace LLM {
                                                   1.f,
                                                   32.f,
                                                   1.f);
-            } else if (arch == LLMArch::GEMMA2_2B) {
+            } else if (arch == LLMArch::GEMMA2_2B || arch == LLMArch::T5GEMMA_ENCODER) {
                 q = ggml_rope_ext(ctx->ggml_ctx,
                                   q,
                                   input_pos,
@@ -1876,7 +1913,27 @@ namespace LLM {
             k = ggml_cont(ctx->ggml_ctx, ggml_ext_torch_permute(ctx, k, 0, 2, 1, 3));        // [N, num_kv_heads, n_token, head_dim]
             k = ggml_reshape_3d(ctx->ggml_ctx, k, k->ne[0], k->ne[1], k->ne[2] * k->ne[3]);  // [N*num_kv_heads, n_token, head_dim]
 
-            if (arch == LLMArch::GPT_OSS_20B) {
+            if (attn_logit_softcap > 0.f) {
+                // Soft-capped logits need the explicit softmax path; the fused kernels cannot cap them.
+                auto v_attn = ggml_ext_cont(ctx, ggml_permute(ctx->ggml_ctx, v, 1, 2, 0, 3));  // [N, kv_heads, head_dim, tokens]
+                v_attn      = ggml_reshape_3d(ctx->ggml_ctx, v_attn, n_token, head_dim, num_kv_heads * N);
+
+                auto kq = ggml_mul_mat(ctx->ggml_ctx, k, q);
+                ggml_prec_set_acc(kq, GGML_PREC_F32);
+                kq = ggml_scale_inplace(ctx->ggml_ctx, kq, 1.0f / (std::sqrt(static_cast<float>(head_dim)) * attn_logit_softcap));
+                kq = ggml_tanh_inplace(ctx->ggml_ctx, kq);
+                kq = ggml_scale_inplace(ctx->ggml_ctx, kq, attn_logit_softcap);
+                if (attention_mask != nullptr) {
+                    kq = ggml_add_inplace(ctx->ggml_ctx, kq, attention_mask);
+                }
+                kq = ggml_soft_max_inplace(ctx->ggml_ctx, kq);
+
+                auto kqv = ggml_mul_mat(ctx->ggml_ctx, v_attn, kq);
+                kqv      = ggml_reshape_4d(ctx->ggml_ctx, kqv, head_dim, n_token, num_heads, N);
+                kqv      = ggml_permute(ctx->ggml_ctx, kqv, 0, 2, 1, 3);
+                x        = ggml_ext_cont(ctx, kqv);
+                x        = ggml_reshape_3d(ctx->ggml_ctx, x, head_dim * num_heads, n_token, N);
+            } else if (arch == LLMArch::GPT_OSS_20B) {
                 GGML_ASSERT(N == 1);
                 auto v_attn = ggml_ext_cont(ctx, ggml_permute(ctx->ggml_ctx, v, 1, 2, 0, 3));  // [N, kv_heads, head_dim, tokens]
                 v_attn      = ggml_reshape_3d(ctx->ggml_ctx, v_attn, n_token, head_dim, num_kv_heads * N);
@@ -1938,7 +1995,7 @@ namespace LLM {
                 post_attention_norm_name = "post_attention_norm";       // attn_post_norm
                 pre_ffw_norm_name        = "post_attention_layernorm";  // ffn_norm
                 post_ffw_norm_name       = "post_ffw_norm";             // ffn_post_norm
-            } else if (config.arch == LLMArch::GEMMA2_2B) {
+            } else if (config.arch == LLMArch::GEMMA2_2B || config.arch == LLMArch::T5GEMMA_ENCODER) {
                 post_attention_norm_name = "post_attention_layernorm";  // ffn_norm
                 pre_ffw_norm_name        = "pre_feedforward_layernorm";
                 post_ffw_norm_name       = "post_feedforward_layernorm";
@@ -2048,6 +2105,11 @@ namespace LLM {
         std::string graph_cut_prefix;
 
     public:
+        void init_params(ggml_context* ctx, const String2TensorStorage& tensor_storage_map = {}, const std::string prefix = "") override {
+            if (config.token_remap_size > 0)
+                params["remap"] = ggml_new_tensor_1d(ctx, GGML_TYPE_I32, config.token_remap_size);
+        }
+
         TextModel(const LLMConfig& config, const std::string& graph_cut_prefix = "llm.text")
             : num_layers(config.num_layers), config(config), graph_cut_prefix(graph_cut_prefix) {
             blocks["embed_tokens"] = std::shared_ptr<GGMLBlock>(new Embedding(config.vocab_size, config.hidden_size));
@@ -2062,7 +2124,12 @@ namespace LLM {
         ggml_tensor* embed(GGMLRunnerContext* ctx,
                            ggml_tensor* input_ids) {
             auto embed_tokens = std::dynamic_pointer_cast<Embedding>(blocks["embed_tokens"]);
-            auto x            = embed_tokens->forward(ctx, input_ids);
+            if (config.token_remap_size > 0) {
+                auto remap = ggml_reshape_2d(ctx->ggml_ctx, params["remap"], 1, config.token_remap_size);
+                auto rows  = ggml_get_rows(ctx->ggml_ctx, remap, ggml_reshape_1d(ctx->ggml_ctx, input_ids, ggml_nelements(input_ids)));
+                input_ids  = ggml_reshape(ctx->ggml_ctx, rows, input_ids);
+            }
+            auto x = embed_tokens->forward(ctx, input_ids);
             return x;
         }
 
@@ -2155,6 +2222,22 @@ namespace LLM {
         }
     };
 
+    // Solstice Prism head: a linear projection plus a GELU MLP branch.
+    struct PrismHead : public GGMLBlock {
+        PrismHead(int64_t width, int64_t hidden, int64_t out_dim) {
+            blocks["lin"]  = std::make_shared<Linear>(width, out_dim);
+            blocks["up"]   = std::make_shared<Linear>(width, hidden);
+            blocks["down"] = std::make_shared<Linear>(hidden, out_dim);
+        }
+
+        ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x) {
+            auto lin  = std::dynamic_pointer_cast<Linear>(blocks["lin"]);
+            auto up   = std::dynamic_pointer_cast<Linear>(blocks["up"]);
+            auto down = std::dynamic_pointer_cast<Linear>(blocks["down"]);
+            return ggml_add(ctx->ggml_ctx, lin->forward(ctx, x), down->forward(ctx, ggml_gelu_erf(ctx->ggml_ctx, up->forward(ctx, x))));
+        }
+    };
+
     struct LLM : public GGMLBlock {
         bool enable_vision;
         LLMConfig config;
@@ -2164,6 +2247,8 @@ namespace LLM {
         LLM(LLMConfig config, bool enable_vision = false, bool llama_cpp_style = false)
             : enable_vision(enable_vision), config(config) {
             blocks["model"] = std::shared_ptr<GGMLBlock>(new TextModel(config));
+            if (config.prism_head_hidden > 0)
+                blocks["head"] = std::make_shared<PrismHead>(config.hidden_size, config.prism_head_hidden, config.prism_out_dim);
             if (enable_vision) {
                 blocks["visual"] = std::shared_ptr<GGMLBlock>(new VisionModel(llama_cpp_style, config.vision));
             }
@@ -2190,6 +2275,8 @@ namespace LLM {
                                     deepstack_image_embeds,
                                     out_layers,
                                     return_all_hidden_states);
+            if (config.prism_head_hidden > 0)
+                x = std::dynamic_pointer_cast<PrismHead>(blocks["head"])->forward(ctx, x);
             return x;
         }
 
@@ -2536,6 +2623,7 @@ namespace LLM {
                 config.arch == LLMArch::GEMMA3_12B ||
                 config.arch == LLMArch::GEMMA4_12B ||
                 config.arch == LLMArch::GEMMA2_2B ||
+                config.arch == LLMArch::T5GEMMA_ENCODER ||
                 config.arch == LLMArch::GPT_OSS_20B ||
                 config.arch == LLMArch::LLADA2_MOE) {
                 input_pos_vec.resize(n_tokens);
@@ -3112,14 +3200,15 @@ namespace LLM {
                 pad_id = 11;
             } else if (arch == LLMArch::GPT_OSS_20B) {
                 pad_id = 199999;
-            } else if (arch == LLMArch::GEMMA2_2B) {
+            } else if (arch == LLMArch::GEMMA2_2B || arch == LLMArch::T5GEMMA_ENCODER) {
                 pad_id = 0;
             } else if (arch == LLMArch::LLADA2_MOE) {
                 pad_id = 156892;
             }
             tokenizer = tokenizers.create(TokenizerConfig::MAIN, model.config.vocab_size, pad_id);
             if (!tokenizer) {
-                if (arch == LLMArch::GPT_OSS_20B || arch == LLMArch::GEMMA2_2B || arch == LLMArch::LLADA2_MOE) {
+                if (arch == LLMArch::GPT_OSS_20B || arch == LLMArch::GEMMA2_2B || arch == LLMArch::T5GEMMA_ENCODER ||
+                    arch == LLMArch::LLADA2_MOE) {
                     throw std::runtime_error("GPT-OSS, Gemma 2 and LLaDA2 require an external tokenizer.json in the main tokenizer slot");
                 }
                 if (arch == LLMArch::MISTRAL_SMALL_3_2 || arch == LLMArch::MINISTRAL_3_3B) {

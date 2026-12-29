@@ -429,6 +429,8 @@ namespace sd::dgl::models {
                                                present(options.video_positions), first(condition.extra_c_crossattns), present(step.mask)};
         } else if (sd_version_is_minit2i(version())) {
             params.extra = MiniT2IDiffusionExtra{params.y};
+        } else if (sd_version_is_solstice(version())) {
+            params.extra = SolsticeDiffusionExtra{options.guidance, step.previous_prediction};
         } else if (sd_version_is_sensenova_u1(version())) {
             params.extra = SenseNovaU1DiffusionExtra{present(condition.c_input_ids)};
         } else if (sd_version_is_z_image(version()) && !step.controls.empty()) {

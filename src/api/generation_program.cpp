@@ -265,8 +265,10 @@ namespace sd::api {
         const auto vae_version = definition.traits.vae_format_override && !components.tae ? sd::vae::version_for_format(settings.vae_format, definition.version) : definition.version;
         const int scale        = sd_version_is_pid(definition.version) ? 1 : sd::vae::spatial_scale(vae_version);
         const int multiple     = scale * definition.geometry.diffusion_down_factor;
-        values["width"]        = sd_version_is_minit2i(definition.version) ? 512 : sd::align_image_dimension(image.width, multiple);
-        values["height"]       = sd_version_is_minit2i(definition.version) ? 512 : sd::align_image_dimension(image.height, multiple);
+        const int fixed_size   = sd_version_is_minit2i(definition.version) ? 512 : sd_version_is_solstice(definition.version) ? 32
+                                                                                                                              : 0;
+        values["width"]        = fixed_size ? fixed_size : sd::align_image_dimension(image.width, multiple);
+        values["height"]       = fixed_size ? fixed_size : sd::align_image_dimension(image.height, multiple);
         const auto axes        = tiling_options(image.vae_tiling_params, image.circular_x, image.circular_y);
         auto schedule_options  = nlohmann::json::object();
         if (std::isfinite(image.sample_params.flow_shift))
@@ -309,6 +311,11 @@ namespace sd::api {
             guidance_options["schedule"] = guidance_schedule;
         if (use_apg)
             guidance_options.update({{"eta", apg.eta}, {"momentum", apg.momentum}, {"norm_threshold", apg.norm_threshold}, {"norm_threshold_smoothing", apg.norm_threshold_smoothing}});
+        if (definition.version == VERSION_SOLSTICE) {
+            // The Regular model was tuned with guidance applied only in the low-noise part of the schedule.
+            constexpr float solstice_guidance_start_sigma = 0.75f;
+            guidance_options["start_sigma"]               = solstice_guidance_start_sigma;
+        }
         std::map<std::string, std::string> fields{{"patched_model", patches.model},
                                                   {"patched_text", patches.text},
                                                   {"references", ""},

@@ -77,6 +77,8 @@ enum SDVersion {
     VERSION_KANDINSKY_IMAGESR,
     VERSION_NUCLEUS_IMAGE,
     VERSION_IDEOGRAM4_6,
+    VERSION_SOLSTICE,
+    VERSION_SOLSTICE_DISTILLED,
     VERSION_COUNT,
 };
 
@@ -259,6 +261,10 @@ static inline bool sd_version_is_lens(SDVersion version) {
         return true;
     }
     return false;
+}
+
+static inline bool sd_version_is_solstice(SDVersion version) {
+    return version == VERSION_SOLSTICE || version == VERSION_SOLSTICE_DISTILLED;
 }
 
 static inline bool sd_version_is_minit2i(SDVersion version) {

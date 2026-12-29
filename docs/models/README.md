@@ -78,6 +78,7 @@ variant; a VAE or TAE selection must match that model.
 - [Qwen Image 2.1](qwen_image_2.1.md)
 - [SeFi-Image](sefi_image.md)
 - [SenseNova U1.5](sensenova_u1.md)
+- [Solstice 62M](solstice.md)
 - [Stable Diffusion 1.x, 2.x, and SDXL, including Turbo variants](sd.md)
 - [Stable Diffusion 3 / 3.5](sd3.md)
 - [Z-Image](z_image.md), including [DGL ControlNet](z_image.md#controlnet)

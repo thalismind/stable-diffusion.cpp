@@ -43,13 +43,24 @@ namespace sd::dgl::ops {
         const models::DenoisingParameterization& resolved_parameterization() const;
     };
 
+    struct SigmaWindow {
+        float start_sigma = std::numeric_limits<float>::infinity();
+        float end_sigma   = 0.f;
+
+        bool active(float sigma) const { return sigma <= start_sigma && sigma >= end_sigma; }
+        bool bounded() const { return std::isfinite(start_sigma) || end_sigma > 0.f; }
+    };
+
     struct GuidanceBranches {
         std::shared_ptr<Predictor> positive, negative, image_only;
         float scale       = 1.f;
         float image_scale = 1.f;
         std::vector<float> scale_schedule;
+        // Guidance runs only while sigma is inside this window; outside it the positive
+        // branch is used alone (scale 1).
+        SigmaWindow sigmas;
 
-        float scale_at(int step) const;
+        float scale_at(int step, float sigma) const;
     };
 
     struct CfgPredictor {
@@ -59,14 +70,6 @@ namespace sd::dgl::ops {
     struct ApgPredictor {
         GuidanceBranches branches;
         sd::guidance::AdaptiveProjectedGuidanceParams params;
-    };
-
-    struct SigmaWindow {
-        float start_sigma = std::numeric_limits<float>::infinity();
-        float end_sigma   = 0.f;
-
-        bool active(float sigma) const { return sigma <= start_sigma && sigma >= end_sigma; }
-        bool bounded() const { return std::isfinite(start_sigma) || end_sigma > 0.f; }
     };
 
     struct StepWindow {
@@ -114,6 +117,9 @@ namespace sd::dgl::ops {
         const Predictor& root_;
         std::unique_ptr<Resources> resources_;
         std::map<const ApgPredictor*, sd::guidance::AdaptiveProjectedGuidance> apg_;
+        Tensor<float> previous_prediction_;
+
+        sd::guidance::GuiderOutput evaluate_step(const Tensor<float>& x, float sigma, const models::DiffusionPredictionStep& step);
 
     public:
         PredictionExecution(const Predictor& root, const std::vector<float>& sigmas, const PredictionExecutionOptions& options);

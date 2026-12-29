@@ -306,7 +306,9 @@ namespace sd::api {
             request.fields["negative_model"]         = "negative_model";
             request.fields["schedule_predictor"]     = "pos";
         }
-        if (sd_version_is_pid(version) || sd_version_is_minit2i(version) || version == VERSION_IRIS) {
+        request.flags["binary_alpha"] = sd_version_is_solstice(version);
+        if (sd_version_is_pid(version) || sd_version_is_minit2i(version) || version == VERSION_IRIS ||
+            sd_version_is_solstice(version)) {
             request.fields["entry"] = "image_pixel";
             if (sd_version_is_pid(version) && !refs)
                 throw dgl::Error(SD_STATUS_INVALID_ARGUMENT, "PiD requires a reference image");

@@ -1381,6 +1381,29 @@ struct DiscreteFlowDenoiser : public Denoiser {
     }
 };
 
+// Solstice samples on the uniform ladder 1, 1 - 1/n, ..., 0 with no shift. The discrete
+// scheduler quantizes t to the 0..999 grid instead, so emit the ladder directly.
+struct SolsticeFlowDenoiser : DiscreteFlowDenoiser {
+    SolsticeFlowDenoiser()
+        : DiscreteFlowDenoiser(1.f) {}
+
+    float t_to_sigma(float t) override {
+        return (t + 1.f) / static_cast<float>(TIMESTEPS);
+    }
+
+    std::vector<float> get_sigmas(uint32_t n, int image_seq_len, scheduler_t scheduler_type, SDVersion version, const char* extra_sample_args = nullptr) override {
+        if (scheduler_type != DISCRETE_SCHEDULER)
+            return DiscreteFlowDenoiser::get_sigmas(n, image_seq_len, scheduler_type, version, extra_sample_args);
+        std::vector<float> sigmas;
+        if (n == 0)
+            return sigmas;
+        sigmas.reserve(n + 1);
+        for (uint32_t i = 0; i <= n; ++i)
+            sigmas.push_back(1.f - static_cast<float>(i) / static_cast<float>(n));
+        return sigmas;
+    }
+};
+
 struct MingImageFlowDenoiser : DiscreteFlowDenoiser {
     float resolution_shift = std::exp(1.35f);
 

@@ -1813,6 +1813,14 @@ std::string convert_tensor_name(std::string name, SDVersion version) {
             break;
         }
     }
+    // Solstice LoRAs store "<module>.A" [rank, in] and "<module>.B" [out, rank] with alpha in
+    // the file metadata.
+    if (is_lora && sd_version_is_solstice(version)) {
+        if (ends_with(name, ".A"))
+            name = name.substr(0, name.size() - 2) + ".weight.lora_down";
+        else if (ends_with(name, ".B"))
+            name = name.substr(0, name.size() - 2) + ".weight.lora_up";
+    }
     // preprocess lora tensor name
     if (is_lora) {
         std::map<std::string, std::string> lora_suffix_map = {
@@ -2011,6 +2019,24 @@ std::string convert_tensor_name(std::string name, SDVersion version) {
         }
     }
 
+    if (sd_version_is_solstice(version)) {
+        // The T5Gemma encoder is a bidirectional Gemma 2; map its Hugging Face names onto the
+        // Gemma 2 text-encoder layout.
+        if (name == "text_encoders.llm.remap")
+            name = "text_encoders.llm.model.remap";
+        for (const std::string encoder_prefix : {"text_encoders.llm.model.encoder.", "text_encoders.llm.encoder.", "text_encoders.llm.body.encoder."}) {
+            if (starts_with(name, encoder_prefix)) {
+                name                                                                           = "text_encoders.llm.model." + name.substr(encoder_prefix.size());
+                static const std::vector<std::pair<std::string, std::string>> t5gemma_name_map = {
+                    {".pre_self_attn_layernorm.", ".input_layernorm."},
+                    {".post_self_attn_layernorm.", ".post_attention_layernorm."},
+                };
+                replace_with_name_map(name, t5gemma_name_map);
+                break;
+            }
+        }
+    }
+
     if (version == VERSION_IDEOGRAM4_6) {
         static const std::set<std::string> blocks{
             "input_proj", "ref_latent_proj", "llm_cond_norm", "llm_cond_proj", "t_embedding", "adaln_proj",
@@ -2049,7 +2075,8 @@ std::string convert_tensor_name(std::string name, SDVersion version) {
                 starts_with(name, "mid_block.") || starts_with(name, "conv_in.") ||
                 starts_with(name, "conv_out.") || starts_with(name, "time_embedding.") ||
                 starts_with(name, "conv_norm_out.") ||
-                (version == VERSION_MOSS_IMAGE && starts_with(name, "layers."))) {
+                (version == VERSION_MOSS_IMAGE && starts_with(name, "layers.")) ||
+                sd_version_is_solstice(version)) {
                 const std::string& canonical_prefix = diffuison_model_prefix_vec.front();
                 name                                = convert_diffusion_model_name(name, canonical_prefix, version);
                 name                                = canonical_prefix + name;

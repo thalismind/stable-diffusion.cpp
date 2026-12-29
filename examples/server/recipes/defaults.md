@@ -115,6 +115,8 @@ For community edit adapters and other optional extensions, these are the base-mo
 | `sdxs` | 1 | 1 | 512 × 512 | [Source](https://huggingface.co/IDKiro/sdxs-512-dreamshaper)  |
 | `sefi-image` | 4 | 20 | — | [Source](https://huggingface.co/SeFi-Image/SeFi-Image-5B-Base) Base/RL family defaults; Turbo checkpoints require 4 steps / CFG 1. |
 | `sensenova-u15` | 4 | 20 | 1024 × 1024 | [Source](https://raw.githubusercontent.com/OpenSenseNova/SenseNova-U1/main/examples/README.md)  |
+| `solstice-62m` | 4 | 20 | 32 × 32 | [Source](https://huggingface.co/ThalisAI/solstice-62m-pixel-art) Native sprite size. The card samples the Regular model with Heun for 30 steps; guidance applies below sigma 0.75. |
+| `solstice-62m-turbo` | 1 | 20 | 32 × 32 | [Source](https://huggingface.co/ThalisAI/solstice-62m-pixel-art) Turbo 20-step checkpoint; guidance 4 is a model input (`distilled_guidance`). |
 | `wan21-flf2v` | 5 | 20 | 1280 × 720 | [Source](https://raw.githubusercontent.com/Wan-Video/Wan2.1/main/generate.py)  |
 | `wan21-i2v` | 5 | 20 | 832 × 480 | [Source](https://raw.githubusercontent.com/Wan-Video/Wan2.1/main/generate.py) 480p base defaults; also accepts compatible SkyReels V2 and single Wan 2.2 I2V experts. |
 | `wan21-t2v` | 5 | 20 | 1280 × 720 | [Source](https://raw.githubusercontent.com/Wan-Video/Wan2.1/main/generate.py) 14B base defaults; single Wan 2.2 experts and acceleration LoRAs need matching settings. |

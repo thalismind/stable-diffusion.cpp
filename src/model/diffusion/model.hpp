@@ -106,6 +106,11 @@ struct MiniT2IDiffusionExtra {
     const sd::Tensor<float>* mask = nullptr;
 };
 
+struct SolsticeDiffusionExtra {
+    float guidance                          = 4.f;      // guidance-distilled checkpoints only
+    const sd::Tensor<float>* self_condition = nullptr;  // previous guided x0 estimate; null on the first evaluation
+};
+
 struct SenseNovaU1DiffusionExtra {
     const sd::Tensor<int32_t>* input_ids = nullptr;
 };
@@ -154,6 +159,7 @@ using DiffusionExtraParams = std::variant<std::monostate,
                                           LTXAVDiffusionExtra,
                                           MiniMaxH3DiffusionExtra,
                                           MiniT2IDiffusionExtra,
+                                          SolsticeDiffusionExtra,
                                           SenseNovaU1DiffusionExtra,
                                           HunyuanVideoDiffusionExtra,
                                           LLaDAImageDiffusionExtra,

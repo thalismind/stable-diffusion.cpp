@@ -59,6 +59,12 @@ fn main({{inputs}}) {
 {% if flags.hires %}
 {% include "image_hires" %}
 {% endif %}
+{% if flags.binary_alpha %}
+    rgb = tensor::clamp(tensor::affine(tensor::crop({{result_latent}}, axes = [2], start = [0], size = [3]), scale = 0.5, offset = 0.5), 0, 1)
+    alpha = tensor::threshold(tensor::crop({{result_latent}}, axes = [2], start = [3], size = [1]), threshold = 0.0)
+    pixels = tensor::concat([tensor::mul(rgb, alpha), alpha], axis = 2)
+{% else %}
     pixels = tensor::clamp(tensor::affine({{result_latent}}, scale = 0.5, offset = 0.5), 0, 1)
+{% endif %}
     return {image = image::to_u8(pixels), latent = {{result_latent}}}
 }

@@ -1,0 +1,50 @@
+# version: 0.0.0
+# docs/models/solstice.md — CLI
+
+var {
+    # @input {"type":"model","label":"Diffusion model","category":"diffusion_models"}
+    model_path = "models/diffusion_models/solstice-62m.safetensors"
+    # @input {"type":"model","label":"Text encoder","category":"text_encoders"}
+    text_path = "models/text_encoders/t5gemma-2b-encoder-bf16.safetensors"
+    # @input {"type":"model","label":"Tokenizer","category":"tokenizers"}
+    tokenizer_path = "models/tokenizers/tokenizer_t5gemma.json"
+
+    # @output {"label":"Output image"}
+    output_path = "output/solstice-62m-regular-txt2img_%05d.png"
+
+    # @input {"type":"textarea","label":"Prompt"}
+    prompt = "a red apple with a green leaf"
+
+    # @input {"type":"integer","label":"Seed"}
+    seed = 42
+    # @input {"type":"select","label":"RNG","options":["cuda","cpu"]}
+    rng_type = "cpu"
+
+    # @input {"type":"integer","label":"Steps","min":1}
+    steps = 30
+    # @input {"type":"number","label":"CFG scale"}
+    cfg_scale = 4.0
+}
+
+fn main() {
+    model = load_dit(model_path, family = "solstice")
+    text = load_text_encoder(text_path, family = "solstice", tokenizer = tokenizer_path)
+    base = tensor::zeros([32, 32, 4, 1])
+
+    positive = encode_prompt(text, prompt, width = 32, height = 32)
+    negative = encode_prompt(text, "", width = 32, height = 32)
+    pos = predictor(model, positive)
+    neg = predictor(model, negative)
+    # Guidance is applied only in the low-noise part of the schedule.
+    guided = cfg(pos, neg, scale = cfg_scale, start_sigma = 0.75)
+    sigmas = make_sigmas(guided, latent = base, steps = steps, scheduler = "discrete")
+    rng = make_rng(rng_type, seed = seed)
+    start = add_noise(guided, base, tensor::randn_like(base, rng = rng), sigma = sigmas[0])
+    latent = sample(start, sigmas, predict = guided, method = "heun", rng = rng)
+    rgb = tensor::clamp(tensor::affine(tensor::crop(latent, axes = [2], start = [0], size = [3]), scale = 0.5, offset = 0.5), 0, 1)
+    alpha = tensor::threshold(tensor::crop(latent, axes = [2], start = [3], size = [1]), threshold = 0.0)
+    pixels = tensor::concat([tensor::mul(rgb, alpha), alpha], axis = 2)
+    image = image::to_u8(pixels)
+    saved_path = image::save(output_path, image)
+    return {output_path = saved_path}
+}

@@ -13,7 +13,9 @@
 #include "runtime/sample-cache.h"
 
 namespace sd::dgl::ops {
-    float GuidanceBranches::scale_at(int step) const {
+    float GuidanceBranches::scale_at(int step, float sigma) const {
+        if (!sigmas.active(sigma))
+            return 1.f;
         const auto index = static_cast<size_t>(step - 1);
         return index < scale_schedule.size() ? scale_schedule[index] : scale;
     }
@@ -84,7 +86,7 @@ namespace sd::dgl::ops {
             } else if (const auto* model = std::get_if<ModelPredictor>(&predictor.node)) {
                 active.models.push_back(model);
             } else if (const auto* guidance = guidance_branches(predictor)) {
-                const auto scale = guidance->scale_at(step.index);
+                const auto scale = guidance->scale_at(step.index, sigma);
                 active.guidance.emplace_back(&predictor, scale);
                 self(self, *guidance->positive);
                 if (scale != 1.f || guidance->image_only)
@@ -581,7 +583,7 @@ namespace sd::dgl::ops {
         }
 
         Result cfg(const GuidanceBranches& branches) {
-            const auto scale = branches.scale_at(step_.index);
+            const auto scale = branches.scale_at(step_.index, sigma_);
             if (scale != 1.f || branches.negative.get() == unconditional_)
                 batch_cfg(branches);
             const auto& pos = denoised(*branches.positive);
@@ -598,7 +600,7 @@ namespace sd::dgl::ops {
 
         Result apg(const ApgPredictor& node) {
             const auto& branches = node.branches;
-            const auto scale     = branches.scale_at(step_.index);
+            const auto scale     = branches.scale_at(step_.index, sigma_);
             auto& positive       = evaluate(*branches.positive);
             if (scale == 1.f && !branches.image_only)
                 return {{}, denoised(positive)};
@@ -670,6 +672,16 @@ namespace sd::dgl::ops {
     };
 
     sd::guidance::GuiderOutput PredictionExecution::evaluate(const Tensor<float>& x, float sigma, const models::DiffusionPredictionStep& step) {
+        if (!dit().uses_self_conditioning())
+            return evaluate_step(x, sigma, step);
+        auto conditioned                = step;
+        conditioned.previous_prediction = previous_prediction_.empty() ? nullptr : &previous_prediction_;
+        auto result                     = evaluate_step(x, sigma, conditioned);
+        previous_prediction_            = result.pred;
+        return result;
+    }
+
+    sd::guidance::GuiderOutput PredictionExecution::evaluate_step(const Tensor<float>& x, float sigma, const models::DiffusionPredictionStep& step) {
         auto& resources = *resources_;
         EvaluationState state;
         if (!resources.options.cache || resources.options.cache->mode == SD_CACHE_DISABLED)

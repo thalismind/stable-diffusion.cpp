@@ -1,0 +1,46 @@
+# version: 0.0.0
+# docs/models/solstice.md — CLI
+
+var {
+    # @input {"type":"model","label":"Diffusion model","category":"diffusion_models"}
+    model_path = "models/diffusion_models/solstice-62m-turbo-20-step.safetensors"
+    # @input {"type":"model","label":"Text encoder","category":"text_encoders"}
+    text_path = "models/text_encoders/t5gemma-2b-encoder-bf16.safetensors"
+    # @input {"type":"model","label":"Tokenizer","category":"tokenizers"}
+    tokenizer_path = "models/tokenizers/tokenizer_t5gemma.json"
+
+    # @output {"label":"Output image"}
+    output_path = "output/solstice-62m-txt2img_%05d.png"
+
+    # @input {"type":"textarea","label":"Prompt"}
+    prompt = "a red apple with a green leaf"
+
+    # @input {"type":"integer","label":"Seed"}
+    seed = 42
+    # @input {"type":"select","label":"RNG","options":["cuda","cpu"]}
+    rng_type = "cpu"
+
+    # @input {"type":"integer","label":"Steps","min":1}
+    steps = 20
+    # @input {"type":"number","label":"Guidance"}
+    guidance = 4.0
+}
+
+fn main() {
+    model = load_dit(model_path, family = "solstice_turbo")
+    text = load_text_encoder(text_path, family = "solstice_turbo", tokenizer = tokenizer_path)
+    base = tensor::zeros([32, 32, 4, 1])
+
+    condition = encode_prompt(text, prompt, width = 32, height = 32)
+    predict = predictor(model, condition, guidance = guidance)
+    sigmas = make_sigmas(predict, latent = base, steps = steps, scheduler = "discrete")
+    rng = make_rng(rng_type, seed = seed)
+    start = add_noise(predict, base, tensor::randn_like(base, rng = rng), sigma = sigmas[0])
+    latent = sample(start, sigmas, predict = predict, method = "euler", rng = rng)
+    rgb = tensor::clamp(tensor::affine(tensor::crop(latent, axes = [2], start = [0], size = [3]), scale = 0.5, offset = 0.5), 0, 1)
+    alpha = tensor::threshold(tensor::crop(latent, axes = [2], start = [3], size = [1]), threshold = 0.0)
+    pixels = tensor::concat([tensor::mul(rgb, alpha), alpha], axis = 2)
+    image = image::to_u8(pixels)
+    saved_path = image::save(output_path, image)
+    return {output_path = saved_path}
+}

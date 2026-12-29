@@ -93,6 +93,11 @@ namespace sd::dgl::models {
                 set_denoiser(std::make_shared<MingImageFlowDenoiser>());
                 break;
             }
+            case SOLSTICE_FLOW_PRED: {
+                LOG_INFO("running in Solstice FLOW mode");
+                set_denoiser(std::make_shared<SolsticeFlowDenoiser>());
+                break;
+            }
             case SEFI_FLOW_PRED: {
                 LOG_INFO("running in SeFi-Image dual-time FLOW mode");
                 set_denoiser(std::make_shared<SefiFlowDenoiser>());

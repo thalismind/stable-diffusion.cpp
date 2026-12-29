@@ -66,6 +66,9 @@ namespace sd::dgl::models {
         const FluxImageBlockProcessor* flux_image_processor = nullptr;
         const UNetBlockProcessor* unet_block_processor      = nullptr;
         uint64_t prefix_id                                  = 0;
+        // Guided denoised estimate of the previous evaluation in this sampling run, for
+        // self-conditioning models; null on the first evaluation.
+        const sd::Tensor<float>* previous_prediction = nullptr;
 
         void blend_mask(Tensor<float>& latent) const {
             if (mask.empty())

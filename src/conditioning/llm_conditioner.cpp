@@ -70,6 +70,9 @@ struct LLMEmbedder : public Conditioner {
             if (sd_version_is_pid(version)) {
                 throw std::runtime_error("PiD requires an external Gemma 2 tokenizer.json; pass --tokenizer FILE or set the tokenizer context option");
             }
+            if (sd_version_is_solstice(version)) {
+                throw std::runtime_error("Solstice requires the T5Gemma tokenizer.json; pass --tokenizer FILE or set the tokenizer context option");
+            }
             if (version == VERSION_MOSS_IMAGE) {
                 throw std::runtime_error("MOSS-Image requires the official Qwen3.5 tokenizer.json; pass --tokenizer FILE or set the tokenizer context option");
             }
@@ -83,6 +86,8 @@ struct LLMEmbedder : public Conditioner {
             arch = LLM::LLMArch::GPT_OSS_20B;
         } else if (sd_version_is_pid(version)) {
             arch = LLM::LLMArch::GEMMA2_2B;
+        } else if (sd_version_is_solstice(version)) {
+            arch = LLM::LLMArch::T5GEMMA_ENCODER;
         } else if (version == VERSION_FIBO2 ||
                    version == VERSION_QWEN_IMAGE_2_1 ||
                    version == VERSION_NUCLEUS_IMAGE ||
@@ -146,12 +151,14 @@ struct LLMEmbedder : public Conditioner {
             pad_id = 11;
         } else if (arch == LLM::LLMArch::GPT_OSS_20B) {
             pad_id = 199999;
-        } else if (arch == LLM::LLMArch::GEMMA2_2B) {
+        } else if (arch == LLM::LLMArch::GEMMA2_2B || arch == LLM::LLMArch::T5GEMMA_ENCODER) {
             pad_id = 0;
         } else if (arch == LLM::LLMArch::QWEN3_5) {
             pad_id = 248044;
         }
-        tokenizer = tokenizers.create(TokenizerConfig::MAIN, llm->config.vocab_size, pad_id);
+        // Prism looks token IDs up through a remap table, so the tokenizer covers the full vocabulary.
+        const int64_t token_ids = llm->config.token_remap_size > 0 ? llm->config.token_remap_size : llm->config.vocab_size;
+        tokenizer               = tokenizers.create(TokenizerConfig::MAIN, token_ids, pad_id);
         if (!tokenizer) {
             if (arch == LLM::LLMArch::MISTRAL_SMALL_3_2 || arch == LLM::LLMArch::MINISTRAL_3_3B) {
                 tokenizer = std::make_shared<MistralTokenizer>();
@@ -709,6 +716,34 @@ struct LLMEmbedder : public Conditioner {
             }
             return result;
         };
+
+        if (sd_version_is_solstice(version)) {
+            // Captions are encoded without a chat template or BOS, truncated to 64 tokens, and
+            // read from the final norm. The empty prompt is the unconditional branch: the
+            // reference feeds it as one all-zero token state, without the caption prefix.
+            constexpr int solstice_max_tokens     = 64;
+            constexpr const char* solstice_prefix = "pixel art, 32px, ";
+            if (conditioner_params.text.empty()) {
+                SDCondition result;
+                const int64_t width = llm->config.prism_out_dim > 0 ? llm->config.prism_out_dim : llm->config.hidden_size;
+                result.c_crossattn  = sd::Tensor<float>::zeros({width, 1});
+                return result;
+            }
+            const int64_t t0 = ggml_time_ms();
+            prompt           = conditioner_params.raw ? conditioner_params.text : solstice_prefix + conditioner_params.text;
+            auto tokens      = std::get<0>(tokenize(prompt, {0, 0}, 0, solstice_max_tokens));
+            if (tokens.empty())
+                return {};
+            // No padding, so no attention mask: the encoder attends over every token in both directions.
+            sd::Tensor<int32_t> input_ids({static_cast<int64_t>(tokens.size())}, tokens);
+            auto hidden = llm->compute(n_threads, input_ids, {}, {}, {});
+            if (hidden.empty())
+                return {};
+            LOG_INFO("computing condition graph completed, taking %" PRId64 " ms", ggml_time_ms() - t0);
+            SDCondition result;
+            result.c_crossattn = std::move(hidden);  // [hidden_size, tokens]
+            return result;
+        }
 
         if (sd_version_is_minimax_h3(version)) {
             prompt                           = system_prefix("");

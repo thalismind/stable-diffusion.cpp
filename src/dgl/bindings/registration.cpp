@@ -643,7 +643,8 @@ namespace sd::dgl {
             {Kind::Predictor}, make_predictor);
         const std::vector<Argument> guidance_branches{
             required("positive", Kind::Predictor), required("negative", Kind::Predictor), number("scale", 0, 1000),
-            optional("image_only", Kind::Predictor), number("image_scale", 0, 1000, 1), optional_list("schedule", Kind::Number)};
+            optional("image_only", Kind::Predictor), number("image_scale", 0, 1000, 1), optional_list("schedule", Kind::Number),
+            start_sigma, end_sigma};
         registry["cfg"] = make_operation(guidance_branches, {Kind::Predictor}, make_cfg);
         auto apg        = guidance_branches;
         apg.insert(apg.end(),

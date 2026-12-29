@@ -5,9 +5,9 @@ DGL versions of the generation examples are linked below. Edit each script's
 
 
 Use a Hugging Face `tokenizer.json` to supply the tokenizer vocabulary, merges,
-added tokens, and processing stages. **PiD (including PiD 1.5) and Lens (including
-Lens Turbo) require an external JSON**; their Gemma 2 and GPT-OSS tokenizers are
-not embedded. Initialization fails if the main tokenizer is missing. Other
+added tokens, and processing stages. **PiD (including PiD 1.5), Lens (including
+Lens Turbo) and Solstice require an external JSON**; their Gemma 2, GPT-OSS and
+T5Gemma tokenizers are not embedded. Initialization fails if the main tokenizer is missing. Other
 models keep their embedded tokenizer when this option is omitted.
 
 ```shell
@@ -25,6 +25,7 @@ vocabulary is not loaded in this case.
 | --- | --- | --- |
 | PiD / PiD 1.5 | Gemma 2 matching the text encoder checkpoint | `--tokenizer tokenizer_gemma2.json` |
 | Lens / Lens Turbo | GPT-OSS matching the text encoder checkpoint | `--tokenizer tokenizer_gpt_oss.json` |
+| Solstice | T5Gemma (shared by the T5Gemma 2B encoder and Solstice Prism) | `--tokenizer tokenizer_t5gemma.json` |
 
 The Gemma 3/4 tokenizer used by LTX-2 remains embedded.
 
@@ -59,7 +60,7 @@ sd-cli --diffusion-model sd3.gguf --clip_l clip_l.safetensors \
 
 
 The C API accepts the same string through the `tokenizer` context-option key. An unset or
-empty value keeps an embedded tokenizer where available; PiD and Lens require
+empty value keeps an embedded tokenizer where available; PiD, Lens and Solstice require
 a nonempty main tokenizer path. The CLI passes the string through;
 `TokenizerConfig` parses and validates it when text encoders are initialized.
 
