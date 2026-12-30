@@ -23,12 +23,24 @@ sd.cpp detects the kind of checkpoint from its weights.
 
 | Component | Weights and downloads | CLI option | Requirement |
 | --- | --- | --- | --- |
-| Solstice 62M | [Safetensors](https://huggingface.co/ThalisAI/solstice-62m-pixel-art/tree/main) (Turbo 20-step recommended; Regular, other Turbo and Guidance checkpoints also work) | `--diffusion-model` | Required |
+| Solstice 62M | [Safetensors](https://huggingface.co/ThalisAI/solstice-62m-pixel-art/tree/main/pytorch/d62-1224) (see [Diffusion model files](#diffusion-model-files); Turbo 20-step recommended; Regular, other Turbo and Guidance checkpoints also work) | `--diffusion-model` | Required |
 | Solstice Prism 60M | [Safetensors](https://huggingface.co/ThalisAI/solstice-prism-60m-t5gemma2b/tree/main) (`model.safetensors`) | `--llm` | Default text encoder |
 | Solstice Prism 140M | [Safetensors](https://huggingface.co/ThalisAI/solstice-prism-140m-t5gemma2b/tree/main) (`model.safetensors`) | `--llm` | Optional: larger Prism |
 | T5Gemma 2B encoder | [Safetensors](https://huggingface.co/google/t5gemma-2b-2b-ul2/tree/main) (encoder weights; see [Text encoder files](#text-encoder-files)) | `--llm` | Optional: full teacher encoder, higher memory |
 | tokenizer.json | [Download](https://huggingface.co/ThalisAI/solstice-prism-60m-t5gemma2b/tree/main) (`tokenizer.json` in the Prism 60M repository; the same tokenizer serves every encoder) | `--tokenizer` | Required |
 | Solstice LoRAs | [Collection](https://huggingface.co/ThalisAI) (`<name>.safetensors`) | `--lora-model-dir` + `<lora:name:1>` | Optional |
+
+### Diffusion model files
+
+The checkpoints are in the
+[`pytorch/d62-1224`](https://huggingface.co/ThalisAI/solstice-62m-pixel-art/tree/main/pytorch/d62-1224)
+folder of the model repository. The examples save them under these names:
+
+| Published file | Name in the examples |
+| --- | --- |
+| `student-20-step.safetensors` (also `student-10-step`, `-8-step`, `-5-step`, `-4-step`, `-2-step`) | `solstice-62m-turbo-20-step.safetensors` (`solstice-62m-turbo-10-step.safetensors`, ...) |
+| `guidance-40-step.safetensors` | `solstice-62m-guidance-40-step.safetensors` |
+| `teacher.safetensors` | `solstice-62m.safetensors` |
 
 ### Text encoder files
 
